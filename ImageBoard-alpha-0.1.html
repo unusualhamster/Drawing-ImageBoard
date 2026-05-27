@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>ImageBoard - Просмотр изображений</title>
+    <style>
+        /* ---------- ГЛОБАЛЬНЫЕ СТИЛИ И СБРОС ---------- */
+        * {
+            margin: 0;              /* Убираем отступы у всех элементов */
+            padding: 0;            /* Убираем внутренние отступы */
+            box-sizing: border-box; /* Чтобы padding и border не увеличивали ширину */
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Roboto', sans-serif; /* Современный шрифт */
+            background: #f0f2f5;   /* Светло-серый фон страницы */
+            color: #1a1a1a;        /* Темно-серый цвет текста */
+            line-height: 1.5;      /* Межстрочный интервал для читаемости */
+            padding: 20px;         /* Отступы от краёв экрана */
+        }
+
+        /* ---------- ОСНОВНОЙ КОНТЕЙНЕР ---------- */
+        .container {
+            max-width: 1400px;      /* Максимальная ширина контента */
+            margin: 0 auto;        /* Центрирование по горизонтали */
+        }
+
+        /* ---------- ШАПКА САЙТА ---------- */
+        .header {
+            background: white;          /* Белый фон */
+            border-radius: 20px;        /* Скругление углов */
+            padding: 20px 30px;         /* Внутренние отступы */
+            margin-bottom: 30px;        /* Отступ снизу */
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05); /* Лёгкая тень */
+            display: flex;              /* Гибкий контейнер */
+            flex-wrap: wrap;            /* Перенос на мобильных */
+            justify-content: space-between; /* Лого слева, кнопка справа */
+            align-items: center;        /* Выравнивание по вертикали */
+        }
+
+        .logo h1 {
+            font-size: 1.8rem;          /* Размер заголовка */
+            background: linear-gradient(135deg, #3a86ff, #8338ec); /* Градиентный текст */
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;         /* Делаем фон текста градиентом */
+        }
+
+        /* Кнопка создания нового треда */
+        .new-thread-btn {
+            background: linear-gradient(135deg, #3a86ff, #8338ec);
+            color: white;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 40px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s; /* Анимация при наведении */
+        }
+        .new-thread-btn:hover {
+            transform: translateY(-2px); /* Лёгкий подъём */
+        }
+
+        /* ---------- МОДАЛЬНЫЕ ОКНА (ОБЩИЕ СТИЛИ) ---------- */
+        .modal {
+            display: none;              /* Скрыты по умолчанию */
+            position: fixed;           /* Фиксированное положение поверх страницы */
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7); /* Полупрозрачный чёрный фон */
+            backdrop-filter: blur(4px);   /* Размытие заднего фона */
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;              /* Поверх всего контента */
+        }
+
+        /* Редактор изображений должен быть поверх даже модалки треда */
+        #editorModal {
+            z-index: 2000;              /* Более высокий слой */
+        }
+
+        /* Содержимое модального окна */
+        .modal-content {
+            background: white;
+            max-width: 600px;
+            width: 90%;
+            border-radius: 28px;
+            padding: 28px;
+            max-height: 85vh;           /* Ограничиваем высоту, добавляем скролл */
+            overflow-y: auto;
+        }
+
+        /* Специальные стили для редактора (шире) */
+        .editor-modal {
+            max-width: 90vw;
+            width: auto;
+            min-width: 750px;           /* Минимальная ширина для удобной работы */
+        }
+
+        /* ---------- ПРОСМОТРЩИК ИЗОБРАЖЕНИЙ ---------- */
+        .image-viewer {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.95); /* Почти чёрный фон */
+            z-index: 3000;                /* Самый высокий слой */
+            justify-content: center;
+            align-items: center;
+            cursor: zoom-out;             /* Курсор при клике вне картинки */
+        }
+
+        /* Контейнер для панорамирования */
+        .image-viewer-content {
+            position: relative;
+            max-width: 90vw;
+            max-height: 90vh;
+            overflow: auto;               /* Скролл при зуме */
+            cursor: grab;                /* Курсор "рука" для перетаскивания */
+        }
+        .image-viewer-content:active {
+            cursor: grabbing;            /* При зажатой кнопке мыши */
+        }
+
+        /* Само изображение в просмотрщике */
+        .image-viewer img {
+            max-width: none;              /* Отключаем ограничение, чтобы работал зум */
+            display: block;
+            transition: transform 0.1s ease;
+            user-select: none;           /* Запрещаем выделение текста */
+        }
+
+        /* Панель управления просмотрщиком (зум, сброс) */
+        .viewer-controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(10px);
+            padding: 12px 24px;
+            border-radius: 50px;
+            display: flex;
+            gap: 20px;
+            z-index: 3001;
+            color: white;
+        }
+        .viewer-controls button {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            transition: all 0.2s;
+        }
+        .viewer-controls button:hover {
+            background: rgba(255,255,255,0.4);
+            transform: scale(1.05);
+        }
+        .zoom-level {
+            font-family: monospace;
+            font-size: 0.9rem;
+            padding: 8px 12px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 8px;
+        }
+        .close-viewer {
+            position: fixed;
+            top: 20px;
+            right: 30px;
+            font-size: 40px;
+            color: white;
+            cursor: pointer;
+            z-index: 3001;
+            background: none;
+            border: none;
+        }
+
+        /* ---------- РЕДАКТОР ИЗОБРАЖЕНИЙ (канвас и панель инструментов) ---------- */
+        .editor-container {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .canvas-area {
+            flex: 2;
+            min-width: 300px;
+            text-align: center;
+        }
+        .canvas-area canvas {
+            border: 2px solid #dee2e6;
+            border-radius: 12px;
+            max-width: 100%;
+            cursor: crosshair;          /* Курсор-перекрестие для рисования */
+            background: white;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .tools-panel {
+            flex: 1;
+            min-width: 220px;
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 20px;
+        }
+        .tool-group {
+            margin-bottom: 20px;
+        }
+        .tool-group label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+        }
+        input[type="color"] {
+            width: 60px;
+            height: 40px;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        input[type="range"] {
+            width: 100%;
+            margin: 8px 0;
+        }
+        button {
+            background: #3a86ff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 500;
+            margin-top: 8px;
+            transition: all 0.2s;
+        }
+        .tool-btn {
+            width: 100%;
+            margin-bottom: 8px;
+        }
+        .tool-btn.active {
+            background: #28a745;   /* Зелёный для активного инструмента */
+        }
+        /* Режимы ластика (обычный / волшебный) */
+        .eraser-mode {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .eraser-mode-btn.active-mode {
+            background: #ffc107;
+            color: #000;
+        }
+        .info-text {
+            font-size: 0.8rem;
+            color: #666;
+            margin-top: 8px;
+            padding: 8px;
+            background: #e9ecef;
+            border-radius: 8px;
+        }
+
+        /* ---------- СЕТКА ТРЕДОВ ---------- */
+        .threads-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 24px;
+        }
+        /* Карточка треда */
+        .thread-card {
+            background: white;
+            border-radius: 24px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: all 0.25s;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.05);
+        }
+        .thread-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 28px -12px rgba(0,0,0,0.15);
+        }
+        .thread-image {
+            width: 100%;
+            aspect-ratio: 16 / 10;
+            background: #f1f3f5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        .thread-image img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.2s;
+        }
+        .thread-image img:hover {
+            transform: scale(1.05);
+        }
+        .thread-info {
+            padding: 18px;
+        }
+        .thread-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .thread-description {
+            color: #495057;
+            font-size: 0.9rem;
+            margin-bottom: 12px;
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;   /* Ограничиваем двумя строками */
+            -webkit-box-orient: vertical;
+        }
+        .thread-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 12px;
+            font-size: 0.8rem;
+            color: #6c757d;
+        }
+        .delete-thread {
+            background: none;
+            border: none;
+            color: #dc3545;
+            cursor: pointer;
+            font-size: 1.1rem;
+            padding: 4px 8px;
+        }
+
+        /* ---------- ДЕТАЛЬНЫЙ ПРОСМОТР ТРЕДА (ОКНО С ОТВЕТАМИ) ---------- */
+        .detail-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(8px);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            overflow-y: auto;
+            padding: 30px;
+        }
+        .detail-container {
+            background: white;
+            max-width: 800px;
+            width: 100%;
+            border-radius: 32px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .detail-header {
+            padding: 20px 28px;
+            border-bottom: 1px solid #eef2f6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            background: white;
+        }
+        .original-post {
+            padding: 24px 28px;
+            background: #fafcff;
+            border-bottom: 1px solid #e9ecef;
+        }
+        .op-img, .reply-img {
+            max-width: 100%;
+            border-radius: 12px;
+            margin-top: 16px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .reply-img {
+            max-width: 150px;        /* Ограничение для изображений в ответах */
+        }
+        .reply-item {
+            background: #f8f9fa;
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        .reply-form-area {
+            margin: 20px 28px 28px;
+            background: #f1f5f9;
+            border-radius: 24px;
+            padding: 20px;
+        }
+        textarea, input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ced4da;
+            border-radius: 12px;
+            font-family: inherit;
+        }
+        .image-preview {
+            max-width: 150px;
+            max-height: 150px;
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+        }
+        .small-btn {
+            padding: 6px 12px;
+            font-size: 0.85rem;
+            margin-top: 0;
+        }
+
+        /* Адаптивность для мобильных устройств */
+        @media (max-width: 768px) {
+            .editor-modal {
+                min-width: auto;
+                width: 95%;
+            }
+            .editor-container {
+                flex-direction: column;
+            }
+            .viewer-controls button {
+                padding: 4px 10px;
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div class="logo">
+            <h1>🎨 ImageBoard - Просмотр изображений</h1>
+        </div>
+        <button class="new-thread-btn" id="openModalBtn">➕ Новый тред</button>
+    </div>
+    <div id="threadsGrid" class="threads-grid"></div>
+</div>
+
+<!-- ==================== ПРОСМОТРЩИК ИЗОБРАЖЕНИЙ ==================== -->
+<div id="imageViewer" class="image-viewer">
+    <button class="close-viewer" id="closeViewerBtn">&times;</button>
+    <div class="image-viewer-content" id="viewerContent">
+        <img id="viewerImage" src="" alt="Просмотр">
+    </div>
+    <div class="viewer-controls">
+        <button id="zoomOutBtn" title="Уменьшить">🔍−</button>
+        <span id="zoomLevel" class="zoom-level">100%</span>
+        <button id="zoomInBtn" title="Увеличить">🔍+</button>
+        <button id="resetZoomBtn" title="Сбросить масштаб">⟳</button>
+    </div>
+</div>
+
+<!-- ==================== МОДАЛКА СОЗДАНИЯ ТРЕДА ==================== -->
+<div id="threadModal" class="modal">
+    <div class="modal-content">
+        <h2>Создать новый тред</h2>
+        <div class="form-group">
+            <label>Заголовок</label>
+            <input type="text" id="threadTitle" placeholder="Заголовок">
+        </div>
+        <div class="form-group">
+            <label>Текст</label>
+            <textarea id="threadText" rows="3" placeholder="Описание..."></textarea>
+        </div>
+        <div class="form-group">
+            <label>Изображение</label>
+            <input type="file" id="threadImage" accept="image/jpeg,image/png,image/gif,image/webp">
+            <button type="button" id="editImageBtn" style="margin-top: 8px;" disabled>✏️ Редактировать изображение</button>
+        </div>
+        <div class="modal-buttons" style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px;">
+            <button class="btn-secondary" id="closeModalBtn">Отмена</button>
+            <button id="submitThreadBtn">Опубликовать</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== РЕДАКТОР ИЗОБРАЖЕНИЙ (КАНВАС + ИНСТРУМЕНТЫ) ==================== -->
+<div id="editorModal" class="modal">
+    <div class="modal-content editor-modal">
+        <h2>🎨 Редактор изображений</h2>
+        <div class="editor-container">
+            <div class="canvas-area">
+                <canvas id="editorCanvas" width="500" height="400"></canvas>
+                <div class="info-text">
+                    💡 <strong>Обычный ластик</strong> - стирает только нарисованное (рисует белым)<br>
+                    🔮 <strong>Волшебный ластик</strong> - восстанавливает оригинальное изображение
+                </div>
+            </div>
+            <div class="tools-panel">
+                <div class="tool-group">
+                    <label>🖌️ Инструменты</label>
+                    <button id="brushTool" class="tool-btn active">Кисть</button>
+                    <button id="eraserTool" class="tool-btn btn-secondary">Ластик</button>
+                    <div class="eraser-mode" id="eraserModePanel" style="display: none;">
+                        <button id="normalEraser" class="eraser-mode-btn active-mode">🧽 Обычный</button>
+                        <button id="magicEraser" class="eraser-mode-btn">✨ Волшебный</button>
+                    </div>
+                </div>
+                <div class="tool-group">
+                    <label>🎨 Цвет кисти</label>
+                    <input type="color" id="brushColor" value="#000000">
+                </div>
+                <div class="tool-group">
+                    <label>📏 Размер инструмента</label>
+                    <input type="range" id="brushSize" min="1" max="50" value="5">
+                    <span id="brushSizeValue" class="brush-size-value">5px</span>
+                </div>
+                <div class="tool-group">
+                    <button id="clearCanvas" class="tool-btn btn-danger">🗑️ Очистить всё</button>
+                    <button id="resetCanvas" class="tool-btn btn-secondary">⟳ Сбросить</button>
+                </div>
+                <div class="tool-group">
+                    <button id="saveImageBtn" class="btn-success">💾 Сохранить изменения</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== ДЕТАЛЬНЫЙ ПРОСМОТР ТРЕДА (С ОТВЕТАМИ) ==================== -->
+<div id="detailOverlay" class="detail-overlay">
+    <div class="detail-container" id="detailContainer"></div>
+</div>
+
+<script>
+    // ==================== ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ====================
+    let threads = [];               // Массив всех тредов (и ответов внутри)
+    let originalImageObj = null;   // Оригинал изображения для волшебного ластика
+    let canvas = null;             // Ссылка на элемент canvas в редакторе
+    let ctx = null;               // 2D контекст canvas
+    let isDrawing = false;        // Флаг рисования (зажата ли кнопка мыши)
+    let currentTool = 'brush';    // Текущий инструмент: 'brush' или 'eraser'
+    let eraserMode = 'normal';    // Режим ластика: 'normal' или 'magic'
+    let lastX = 0, lastY = 0;     // Последние координаты для плавного рисования
+    
+    let pendingImageCallback = null; // Callback для возврата отредактированного изображения
+
+    // Переменные для просмотрщика изображений
+    let currentZoom = 1;           // Текущий масштаб (1 = 100%)
+    let currentImageSrc = null;    // URL текущего изображения в просмотрщике
+    let isPanning = false;         // Флаг панорамирования
+    let panStartX = 0, panStartY = 0;
+
+    // ==================== ФУНКЦИИ РИСОВАНИЯ НА КАНВАСЕ ====================
+    // Рисование линии между двумя точками (для плавных линий)
+    function drawLine(x1, y1, x2, y2, size, color) {
+        ctx.beginPath();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = size;
+        ctx.strokeStyle = color;
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        
+        // Закрашиваем концы, чтобы не было "рваных" кругов
+        ctx.beginPath();
+        ctx.arc(x1, y1, size / 2, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        
+        ctx.beginPath();
+        ctx.arc(x2, y2, size / 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Волшебный ластик: восстанавливает оригинальное изображение в круге заданного радиуса
+    function magicEraser(x, y, size) {
+        if (!originalImageObj || !originalImageObj.complete) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, Math.PI * 2);
+        ctx.clip();                 // Обрезаем всё, что вне круга
+        ctx.drawImage(originalImageObj, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+    }
+
+    // Рисование точки (одиночный круг) – используется в начале линии
+    function drawPoint(x, y, size, color) {
+        ctx.beginPath();
+        ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+    }
+
+    // ==================== РАБОТА С ХРАНИЛИЩЕМ (LOCALSTORAGE) ====================
+    // Загрузка тредов из localStorage при запуске
+    function loadFromStorage() {
+        const stored = localStorage.getItem('imageboard_data_viewer');
+        if(stored) {
+            threads = JSON.parse(stored);
+        } else {
+            // Демо-тред для первого запуска
+            threads = [{
+                id: Date.now(),
+                title: "Добро пожаловать!",
+                text: "Нажми на любое изображение, чтобы увеличить и рассмотреть детали 🔍",
+                imageDataUrl: null,
+                replies: []
+            }];
+        }
+        renderThreads();    // Отрисовываем главную сетку
+    }
+
+    // Сохранение тредов в localStorage
+    function saveToStorage() {
+        localStorage.setItem('imageboard_data_viewer', JSON.stringify(threads));
+    }
+
+    // ==================== ОТРИСОВКА ГЛАВНОЙ СТРАНИЦЫ (СЕТКА ТРЕДОВ) ====================
+    function renderThreads() {
+        const grid = document.getElementById('threadsGrid');
+        if(threads.length === 0) {
+            grid.innerHTML = '<div style="text-align:center; padding:60px;">Нет тредов. Создайте первый!</div>';
+            return;
+        }
+        // Генерируем HTML для каждого треда
+        grid.innerHTML = threads.map(thread => `
+            <div class="thread-card" data-id="${thread.id}">
+                <div class="thread-image">
+                    ${thread.imageDataUrl ? `<img src="${thread.imageDataUrl}" alt="image" class="clickable-image" data-src="${thread.imageDataUrl}">` : 
+                      '<div class="no-image-placeholder">🖼️ Нет изображения</div>'}
+                </div>
+                <div class="thread-info">
+                    <div class="thread-title">${escapeHtml(thread.title) || "Без названия"}</div>
+                    <div class="thread-description">${escapeHtml(thread.text) || "..."}</div>
+                    <div class="thread-meta">
+                        <span>💬 ${thread.replies?.length || 0} ответов</span>
+                        <button class="delete-thread" data-id="${thread.id}">🗑️</button>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+
+        // Вешаем обработчики: открытие треда (клик по карточке), удаление треда, открытие просмотрщика
+        document.querySelectorAll('.thread-card').forEach(card => {
+            card.addEventListener('click', (e) => {
+                if(e.target.classList.contains('delete-thread')) return;
+                if(e.target.classList.contains('clickable-image')) {
+                    e.stopPropagation();
+                    openImageViewer(e.target.getAttribute('data-src'));
+                    return;
+                }
+                const id = parseInt(card.dataset.id);
+                openThreadDetail(id);
+            });
+        });
+        
+        document.querySelectorAll('.clickable-image').forEach(img => {
+            img.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openImageViewer(img.getAttribute('data-src'));
+            });
+        });
+        
+        document.querySelectorAll('.delete-thread').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const id = parseInt(btn.dataset.id);
+                threads = threads.filter(t => t.id !== id);
+                saveToStorage();
+                renderThreads();
+            });
+        });
+    }
+
+    // Экранирование HTML-символов для безопасности
+    function escapeHtml(str) {
+        if(!str) return '';
+        return str.replace(/[&<>]/g, function(m) {
+            if(m === '&') return '&amp;';
+            if(m === '<') return '&lt;';
+            if(m === '>') return '&gt;';
+            return m;
+        });
+    }
+
+    // ==================== ПРОСМОТРЩИК ИЗОБРАЖЕНИЙ (УВЕЛИЧЕНИЕ, ПАНОРАМИРОВАНИЕ) ====================
+    function openImageViewer(imageSrc) {
+        const viewer = document.getElementById('imageViewer');
+        const viewerImage = document.getElementById('viewerImage');
+        const viewerContent = document.getElementById('viewerContent');
+        
+        currentImageSrc = imageSrc;
+        viewerImage.src = imageSrc;
+        currentZoom = 1;
+        updateZoom();
+        
+        viewer.style.display = 'flex';
+        // Сбрасываем прокрутку
+        viewerContent.scrollLeft = 0;
+        viewerContent.scrollTop = 0;
+    }
+
+    function updateZoom() {
+        const viewerImage = document.getElementById('viewerImage');
+        const zoomLevel = document.getElementById('zoomLevel');
+        viewerImage.style.transform = `scale(${currentZoom})`;
+        zoomLevel.textContent = `${Math.round(currentZoom * 100)}%`;
+    }
+
+    function closeImageViewer() {
+        document.getElementById('imageViewer').style.display = 'none';
+        currentZoom = 1;
+    }
+
+    // Настройка обработчиков просмотрщика (кнопки, панорамирование, колесико)
+    function setupImageViewer() {
+        const viewer = document.getElementById('imageViewer');
+        const viewerContent = document.getElementById('viewerContent');
+        
+        document.getElementById('closeViewerBtn').onclick = closeImageViewer;
+        
+        document.getElementById('zoomInBtn').onclick = () => {
+            currentZoom = Math.min(currentZoom + 0.25, 5);
+            updateZoom();
+        };
+        document.getElementById('zoomOutBtn').onclick = () => {
+            currentZoom = Math.max(currentZoom - 0.25, 0.5);
+            updateZoom();
+        };
+        document.getElementById('resetZoomBtn').onclick = () => {
+            currentZoom = 1;
+            updateZoom();
+            viewerContent.scrollLeft = 0;
+            viewerContent.scrollTop = 0;
+        };
+        
+        // Панорамирование (перетаскивание увеличенного изображения)
+        viewerContent.addEventListener('mousedown', (e) => {
+            if (currentZoom > 1) {
+                isPanning = true;
+                panStartX = e.clientX - viewerContent.scrollLeft;
+                panStartY = e.clientY - viewerContent.scrollTop;
+                viewerContent.style.cursor = 'grabbing';
+                e.preventDefault();
+            }
+        });
+        window.addEventListener('mousemove', (e) => {
+            if (isPanning && currentZoom > 1) {
+                const x = e.clientX - panStartX;
+                const y = e.clientY - panStartY;
+                viewerContent.scrollLeft = x;
+                viewerContent.scrollTop = y;
+            }
+        });
+        window.addEventListener('mouseup', () => {
+            isPanning = false;
+            viewerContent.style.cursor = 'grab';
+        });
+        
+        // Зум колёсиком мыши (при зажатом Ctrl)
+        viewerContent.addEventListener('wheel', (e) => {
+            if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                if (e.deltaY < 0) {
+                    currentZoom = Math.min(currentZoom + 0.1, 5);
+                } else {
+                    currentZoom = Math.max(currentZoom - 0.1, 0.5);
+                }
+                updateZoom();
+            }
+        });
+        
+        // Закрытие по клику на фон
+        viewer.addEventListener('click', (e) => {
+            if (e.target === viewer) closeImageViewer();
+        });
+        // Закрытие по клавише ESC
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && viewer.style.display === 'flex') closeImageViewer();
+        });
+    }
+
+    // ==================== УНИВЕРСАЛЬНЫЙ РЕДАКТОР ИЗОБРАЖЕНИЙ ====================
+    // Принимает DataURL изображения и callback, который получит отредактированный DataURL
+    function openImageEditor(imageDataUrl, callback) {
+        pendingImageCallback = callback;
+        
+        const editorModal = document.getElementById('editorModal');
+        const editorCanvas = document.getElementById('editorCanvas');
+        canvas = editorCanvas;
+        ctx = canvas.getContext('2d');
+        
+        // Загружаем оригинал для волшебного ластика
+        originalImageObj = new Image();
+        originalImageObj.onload = () => {
+            let width = originalImageObj.width;
+            let height = originalImageObj.height;
+            const maxWidth = 700;
+            if(width > maxWidth) {
+                height = (height * maxWidth) / width;
+                width = maxWidth;
+            }
+            canvas.width = width;
+            canvas.height = height;
+            ctx.drawImage(originalImageObj, 0, 0, width, height);
+            
+            setupDrawingTools();          // Настраиваем рисование на canvas
+            editorModal.style.display = 'flex';
+            
+            const saveBtn = document.getElementById('saveImageBtn');
+            saveBtn.onclick = () => {
+                const newImageData = canvas.toDataURL('image/png');
+                if (pendingImageCallback) pendingImageCallback(newImageData);
+                editorModal.style.display = 'none';
+                cleanup();
+            };
+            
+            const closeEditor = () => {
+                if (pendingImageCallback) pendingImageCallback(null);
+                editorModal.style.display = 'none';
+                cleanup();
+            };
+            
+            const resetBtn = document.getElementById('resetCanvas');
+            resetBtn.onclick = () => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(originalImageObj, 0, 0, canvas.width, canvas.height);
+            };
+            
+            const clearBtn = document.getElementById('clearCanvas');
+            clearBtn.onclick = () => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            };
+            
+            function cleanup() {
+                saveBtn.onclick = null;
+                resetBtn.onclick = null;
+                clearBtn.onclick = null;
+                document.removeEventListener('keydown', escHandler);
+                pendingImageCallback = null;
+            }
+            
+            function escHandler(e) {
+                if(e.key === 'Escape') closeEditor();
+            }
+            document.addEventListener('keydown', escHandler);
+            
+            // Не закрываем редактор при клике на фон, чтобы не потерять изменения
+            editorModal.addEventListener('click', (e) => {
+                if(e.target === editorModal) return;
+            });
+        };
+        originalImageObj.src = imageDataUrl;
+    }
+
+    // Настройка инструментов рисования (кисть, ластик, размер, цвет)
+    function setupDrawingTools() {
+        let drawing = false;
+        let lastX = 0, lastY = 0;
+        
+        function getCoordinates(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            let clientX, clientY;
+            if(e.touches) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+                e.preventDefault();
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+            let x = (clientX - rect.left) * scaleX;
+            let y = (clientY - rect.top) * scaleY;
+            x = Math.max(0, Math.min(canvas.width, x));
+            y = Math.max(0, Math.min(canvas.height, y));
+            return { x, y };
+        }
+        
+        function startDrawing(e) {
+            drawing = true;
+            const coords = getCoordinates(e);
+            lastX = coords.x;
+            lastY = coords.y;
+            const size = parseInt(document.getElementById('brushSize').value);
+            if (currentTool === 'brush') {
+                const color = document.getElementById('brushColor').value;
+                drawPoint(lastX, lastY, size, color);
+            } else if (currentTool === 'eraser') {
+                if (eraserMode === 'normal') drawPoint(lastX, lastY, size, '#ffffff');
+                else if (eraserMode === 'magic') magicEraser(lastX, lastY, size);
+            }
+            e.preventDefault();
+        }
+        
+        function draw(e) {
+            if(!drawing) return;
+            const coords = getCoordinates(e);
+            const currentX = coords.x;
+            const currentY = coords.y;
+            const size = parseInt(document.getElementById('brushSize').value);
+            if (currentTool === 'brush') {
+                const color = document.getElementById('brushColor').value;
+                drawLine(lastX, lastY, currentX, currentY, size, color);
+            } else if (currentTool === 'eraser') {
+                if (eraserMode === 'normal') {
+                    drawLine(lastX, lastY, currentX, currentY, size, '#ffffff');
+                } else if (eraserMode === 'magic') {
+                    // Интерполяция для плавных линий волшебного ластика
+                    const steps = Math.max(Math.abs(currentX - lastX), Math.abs(currentY - lastY));
+                    for (let i = 0; i <= steps; i++) {
+                        const t = i / steps;
+                        const x = lastX + (currentX - lastX) * t;
+                        const y = lastY + (currentY - lastY) * t;
+                        magicEraser(x, y, size);
+                    }
+                }
+            }
+            lastX = currentX;
+            lastY = currentY;
+            e.preventDefault();
+        }
+        
+        function stopDrawing() { drawing = false; }
+        
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mouseleave', stopDrawing);
+        canvas.addEventListener('touchstart', startDrawing);
+        canvas.addEventListener('touchmove', draw);
+        canvas.addEventListener('touchend', stopDrawing);
+        
+        // Отображение текущего размера кисти
+        const sizeSlider = document.getElementById('brushSize');
+        const sizeValue = document.getElementById('brushSizeValue');
+        sizeSlider.addEventListener('input', () => {
+            sizeValue.textContent = sizeSlider.value + 'px';
+        });
+        
+        // Переключение между кистью и ластиком
+        const brushBtn = document.getElementById('brushTool');
+        const eraserBtn = document.getElementById('eraserTool');
+        const eraserModePanel = document.getElementById('eraserModePanel');
+        const normalEraser = document.getElementById('normalEraser');
+        const magicEraserBtn = document.getElementById('magicEraser');
+        
+        brushBtn.onclick = () => {
+            currentTool = 'brush';
+            brushBtn.classList.add('active');
+            eraserBtn.classList.remove('active');
+            eraserBtn.style.background = '#6c757d';
+            brushBtn.style.background = '#28a745';
+            eraserModePanel.style.display = 'none';
+        };
+        eraserBtn.onclick = () => {
+            currentTool = 'eraser';
+            eraserBtn.classList.add('active');
+            brushBtn.classList.remove('active');
+            brushBtn.style.background = '#3a86ff';
+            eraserBtn.style.background = '#28a745';
+            eraserModePanel.style.display = 'flex';
+        };
+        normalEraser.onclick = () => {
+            eraserMode = 'normal';
+            normalEraser.classList.add('active-mode');
+            magicEraserBtn.classList.remove('active-mode');
+            normalEraser.style.background = '#ffc107';
+            magicEraserBtn.style.background = '#6c757d';
+        };
+        magicEraserBtn.onclick = () => {
+            eraserMode = 'magic';
+            magicEraserBtn.classList.add('active-mode');
+            normalEraser.classList.remove('active-mode');
+            magicEraserBtn.style.background = '#ffc107';
+            normalEraser.style.background = '#6c757d';
+        };
+    }
+
+    // ==================== СОЗДАНИЕ НОВОГО ТРЕДА ====================
+    let pendingImageData = null;   // DataURL выбранного/отредактированного изображения для треда
+    
+    document.getElementById('threadImage').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if(file) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                pendingImageData = event.target.result;
+                document.getElementById('editImageBtn').disabled = false;
+            };
+            reader.readAsDataURL(file);
+        } else {
+            pendingImageData = null;
+            document.getElementById('editImageBtn').disabled = true;
+        }
+    });
+    
+    // Кнопка "Редактировать изображение" в модалке создания треда
+    document.getElementById('editImageBtn').addEventListener('click', () => {
+        if(pendingImageData) {
+            openImageEditor(pendingImageData, (editedData) => {
+                if(editedData) {
+                    pendingImageData = editedData;
+                    alert('✅ Изображение отредактировано!');
+                }
+            });
+        }
+    });
+    
+    document.getElementById('submitThreadBtn').addEventListener('click', () => {
+        const title = document.getElementById('threadTitle').value;
+        const text = document.getElementById('threadText').value;
+        if(!title && !pendingImageData) {
+            alert('Добавьте заголовок или изображение');
+            return;
+        }
+        const newThread = {
+            id: Date.now(),
+            title: title || "Без названия",
+            text: text || "",
+            imageDataUrl: pendingImageData,
+            replies: []
+        };
+        threads.unshift(newThread);
+        saveToStorage();
+        renderThreads();
+        // Закрыть модалку и очистить форму
+        document.getElementById('threadModal').style.display = 'none';
+        document.getElementById('threadTitle').value = '';
+        document.getElementById('threadText').value = '';
+        document.getElementById('threadImage').value = '';
+        pendingImageData = null;
+        document.getElementById('editImageBtn').disabled = true;
+    });
+    
+    // ==================== ОТКРЫТИЕ ДЕТАЛЬНОГО ПРОСМОТРА ТРЕДА (С ОТВЕТАМИ) ====================
+    function openThreadDetail(threadId) {
+        const thread = threads.find(t => t.id === threadId);
+        if(!thread) return;
+        
+        const overlay = document.getElementById('detailOverlay');
+        const container = document.getElementById('detailContainer');
+        
+        // Генерируем HTML для ответов
+        const repliesHtml = (thread.replies || []).map(reply => `
+            <div class="reply-item">
+                <div>${escapeHtml(reply.text) || "—"}</div>
+                ${reply.imageDataUrl ? `<img class="reply-img clickable-image" data-src="${reply.imageDataUrl}" src="${reply.imageDataUrl}" alt="reply">` : ''}
+                <div style="font-size:0.7rem; color:#888;">${new Date(reply.id).toLocaleString()}</div>
+            </div>
+        `).join('');
+        
+        container.innerHTML = `
+            <div class="detail-header">
+                <h2>${escapeHtml(thread.title)}</h2>
+                <button class="close-detail" style="font-size:30px; background:none; border:none; cursor:pointer;">&times;</button>
+            </div>
+            <div class="original-post">
+                <div>${escapeHtml(thread.text) || "—"}</div>
+                ${thread.imageDataUrl ? `<img class="op-img clickable-image" data-src="${thread.imageDataUrl}" src="${thread.imageDataUrl}" alt="op image">` : ''}
+                <div style="font-size:0.7rem; margin-top:8px;">${new Date(thread.id).toLocaleString()}</div>
+            </div>
+            <div class="replies-section">
+                <h3>Ответы (${thread.replies?.length || 0})</h3>
+                ${repliesHtml || '<p>Нет ответов</p>'}
+            </div>
+            <div class="reply-form-area">
+                <textarea id="replyText" rows="2" placeholder="Ваш ответ..."></textarea>
+                <div class="image-preview-area" id="replyImagePreviewArea" style="display: none;">
+                    <img id="replyImagePreview" class="image-preview">
+                    <div class="reply-image-controls">
+                        <button id="editReplyImageBtn" class="small-btn">✏️ Редактировать</button>
+                        <button id="removeReplyImageBtn" class="small-btn btn-secondary">🗑️ Удалить</button>
+                    </div>
+                </div>
+                <input type="file" id="replyImageInput" accept="image/*" style="margin: 10px 0;">
+                <button id="submitReply">Ответить</button>
+            </div>
+        `;
+        
+        overlay.style.display = 'flex';
+        
+        // Делаем все изображения в этом окне кликабельными для просмотра
+        document.querySelectorAll('.clickable-image').forEach(img => {
+            img.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openImageViewer(img.getAttribute('data-src'));
+            });
+        });
+        
+        // Логика для добавления ответа с возможностью редактировать изображение
+        let currentReplyImageData = null;
+        const replyImageInput = document.getElementById('replyImageInput');
+        const replyImagePreviewArea = document.getElementById('replyImagePreviewArea');
+        const replyImagePreview = document.getElementById('replyImagePreview');
+        const editReplyImageBtn = document.getElementById('editReplyImageBtn');
+        const removeReplyImageBtn = document.getElementById('removeReplyImageBtn');
+        
+        replyImageInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if(file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    currentReplyImageData = event.target.result;
+                    replyImagePreview.src = currentReplyImageData;
+                    replyImagePreviewArea.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            } else {
+                currentReplyImageData = null;
+                replyImagePreviewArea.style.display = 'none';
+            }
+        });
+        
+        editReplyImageBtn.addEventListener('click', () => {
+            if(currentReplyImageData) {
+                overlay.style.opacity = '0.5';   // Визуально показываем, что редактор активен
+                openImageEditor(currentReplyImageData, (editedData) => {
+                    overlay.style.opacity = '1';
+                    if(editedData) {
+                        currentReplyImageData = editedData;
+                        replyImagePreview.src = currentReplyImageData;
+                        alert('✅ Изображение ответа отредактировано!');
+                    }
+                });
+            }
+        });
+        
+        removeReplyImageBtn.addEventListener('click', () => {
+            currentReplyImageData = null;
+            replyImagePreviewArea.style.display = 'none';
+            replyImageInput.value = '';
+        });
+        
+        container.querySelector('.close-detail').onclick = () => {
+            overlay.style.display = 'none';
+        };
+        
+        document.getElementById('submitReply').onclick = () => {
+            const replyText = document.getElementById('replyText').value;
+            if(!replyText && !currentReplyImageData) {
+                alert('Напишите текст или добавьте изображение');
+                return;
+            }
+            const newReply = {
+                id: Date.now(),
+                text: replyText || "",
+                imageDataUrl: currentReplyImageData,
+            };
+            thread.replies = thread.replies || [];
+            thread.replies.push(newReply);
+            saveToStorage();
+            openThreadDetail(threadId);  // Переоткрываем, чтобы показать новый ответ
+        };
+    }
+    
+    // ==================== ОБРАБОТЧИКИ МОДАЛЬНЫХ ОКОН ====================
+    document.getElementById('openModalBtn').onclick = () => {
+        document.getElementById('threadModal').style.display = 'flex';
+    };
+    document.getElementById('closeModalBtn').onclick = () => {
+        document.getElementById('threadModal').style.display = 'none';
+        pendingImageData = null;
+        document.getElementById('threadImage').value = '';
+    };
+    
+    // Закрытие модалок по клику на фон (кроме редактора, его закрываем только кнопками)
+    window.onclick = (e) => {
+        if(e.target.classList.contains('modal') && e.target.id !== 'editorModal') {
+            e.target.style.display = 'none';
+        }
+        if(e.target.classList.contains('detail-overlay')) {
+            e.target.style.display = 'none';
+        }
+    };
+    
+    // ==================== ИНИЦИАЛИЗАЦИЯ ====================
+    setupImageViewer();    // Настройка просмотрщика
+    loadFromStorage();     // Загрузка данных
+</script>
+</body>
+</html>
